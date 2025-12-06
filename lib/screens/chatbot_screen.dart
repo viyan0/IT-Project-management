@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/chat_message.dart';
+import '../services/gemini_service.dart';
 
 class ChatbotScreen extends StatefulWidget {
   const ChatbotScreen({super.key});
@@ -12,6 +13,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   final List<ChatMessage> _messages = [];
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  bool _isSending = false;
 
   @override
   void initState() {
@@ -31,7 +33,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     super.dispose();
   }
 
-  void _handleSendMessage() {
+  void _handleSendMessage() async {
     if (_messageController.text.trim().isEmpty) return;
 
     final userMessage = ChatMessage(
@@ -42,23 +44,34 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
     setState(() {
       _messages.add(userMessage);
+      _isSending = true;
     });
 
     _messageController.clear();
     _scrollToBottom();
 
-    // Simulate bot response
-    Future.delayed(const Duration(seconds: 1), () {
-      final botResponse = _getBotResponse(userMessage.text);
+    try {
+      final reply = await GeminiService().generateReply(userMessage.text);
       setState(() {
         _messages.add(ChatMessage(
-          text: botResponse,
+          text: reply.isNotEmpty ? reply : 'No response from model.',
           isUser: false,
           timestamp: DateTime.now(),
         ));
       });
-      _scrollToBottom();
+    } catch (e) {
+      setState(() {
+        _messages.add(ChatMessage(
+          text: 'Error: ${e.toString()}',
+          isUser: false,
+          timestamp: DateTime.now(),
+        ));
+      });
+    }
+    setState(() {
+      _isSending = false;
     });
+    _scrollToBottom();
   }
 
   String _getBotResponse(String userMessage) {
@@ -149,7 +162,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                         vertical: 10,
                       ),
                     ),
-                    onSubmitted: (_) => _handleSendMessage(),
+                    onSubmitted: (_) => _isSending ? null : _handleSendMessage(),
+                    enabled: !_isSending,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -157,7 +171,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   backgroundColor: Colors.blue.shade700,
                   child: IconButton(
                     icon: const Icon(Icons.send, color: Colors.white),
-                    onPressed: _handleSendMessage,
+                    onPressed: _isSending ? null : _handleSendMessage,
                   ),
                 ),
               ],
